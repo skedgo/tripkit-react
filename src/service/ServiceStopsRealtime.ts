@@ -56,3 +56,11 @@ export function serviceStopsRealtime(stops: TimetableStop[], predictions: StopPr
         return arrival === undefined && departure === undefined ? undefined : { arrival, departure };
     });
 }
+
+/**
+ * The visit the traveller boards at: the first stop of the first travelled shape of a `service.json` requested with
+ * `startStopCode` and `embarkationDate`. Undefined from servers that don't mark travelled shapes.
+ */
+export function boardingStop<S>(shapes: { travelled: boolean, stops?: S[] }[]): S | undefined {
+    return shapes.find(shape => shape.travelled)?.stops?.[0];
+}

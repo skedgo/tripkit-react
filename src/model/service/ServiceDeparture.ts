@@ -63,10 +63,18 @@ class ServiceDeparture {
      * From the whole-service real-time update polled while the service's details are shown.
      */
     public serviceRealtimeVehicle: RealTimeVehicle | undefined = undefined;
+    /**
+     * Real-time departure at the boarding stop from the whole-service update, which replaces the per-departure update
+     * while the service's details are shown. Cleared when a per-departure update arrives, so the latest one wins.
+     */
+    public serviceRealtimeDeparture: number | undefined = undefined;
 
     public alerts: RealTimeAlert[] = [];
 
     get realTimeDeparture(): number | undefined {
+        if (this.serviceRealtimeDeparture) {
+            return this.serviceRealtimeDeparture;
+        }
         return this.realtimeUpdate && this.realtimeUpdate.startTime ? this.realtimeUpdate.startTime : this._realTimeDeparture;
     }
 

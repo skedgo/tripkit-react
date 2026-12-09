@@ -21,7 +21,7 @@ import TripUtil from "../trip/TripUtil";
 import { TKError } from "../error/TKError";
 import { ERROR_DEPARTURES_FROM_OLD_REQUEST, default as TKErrorHelper } from "../error/TKErrorHelper";
 import ServiceStopLocation from "../model/ServiceStopLocation";
-import { serviceStopsRealtime } from "../service/ServiceStopsRealtime";
+import { boardingStop, serviceStopsRealtime } from "../service/ServiceStopsRealtime";
 
 export interface IWithServiceResultsProps {
     onSegmentServiceChange: (segment: Segment, service: ServiceDeparture, callback?: (segmentReplacement: Segment) => void) => void;
@@ -488,6 +488,7 @@ function withServiceResults<P extends IServiceResConsumerProps>(Consumer: React.
                         if (service && (service.startStopCode === undefined || service.startStopCode === departure.startStopCode)) {
                             servicesById.delete(departure.serviceTripID);
                             departure.realtimeUpdate = service;
+                            departure.serviceRealtimeDeparture = undefined;
                         }
                     }
                     // Since mutably updated the state.
@@ -527,6 +528,12 @@ function withServiceResults<P extends IServiceResConsumerProps>(Consumer: React.
                     if (predictions && predictions.length > 0) {
                         const stops: ServiceStopLocation[] = serviceDetail.shapes!.flatMap(shape => shape.stops ?? []);
                         serviceStopsRealtime(stops, predictions).forEach((times, i) => { stops[i].realtime = times; });
+                        // The departures tick is paused meanwhile, so the boarding visit's time comes from here.
+                        // Without a travelled shape or a prediction for it, the per-departure update stays.
+                        const boardingDeparture = boardingStop(serviceDetail.shapes!)?.realtime?.departure;
+                        if (boardingDeparture !== undefined) {
+                            departure.serviceRealtimeDeparture = boardingDeparture;
+                        }
                     }
                     // Since mutably updated the state.
                     if (departure === this.state.selected) {

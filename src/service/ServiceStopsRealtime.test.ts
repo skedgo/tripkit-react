@@ -1,4 +1,4 @@
-import { serviceStopsRealtime, StopPrediction, TimetableStop } from "./ServiceStopsRealtime";
+import { boardingStop, serviceStopsRealtime, StopPrediction, TimetableStop } from "./ServiceStopsRealtime";
 // Captured from beta for Darwin route 24, which starts at stop 046 and passes it again near the end (RM26713).
 import serviceJson from "../../test/fixtures/service-darwin-loop-stopSequence.json";
 import latestJson from "../../test/fixtures/latest-darwin-loop-stopSequence.json";
@@ -65,6 +65,30 @@ describe("serviceStopsRealtime", () => {
 
         expect(result[16]).toEqual({ arrival: 1796796751, departure: 1796796769 });
         expect(result[18]).toEqual({ arrival: 1796796857, departure: 1796796887 });
+    });
+
+});
+
+describe("boardingStop", () => {
+
+    // service.json requested with startStopCode 046 and the departure there as embarkationDate
+    const shapes = serviceJson.shapes;
+
+    it("is the first visit, not the loop back to the same stop", () => {
+        const stop = boardingStop(shapes);
+        expect(stop?.code).toBe("046");
+        expect(stop?.stopSequence).toBe("1");
+    });
+
+    it("skips untravelled shapes before the travelled one", () => {
+        const [shape] = shapes;
+        const untravelled = { ...shape, travelled: false, stops: shape.stops.slice(0, 3) };
+        const travelled = { ...shape, stops: shape.stops.slice(2) };
+        expect(boardingStop([untravelled, travelled])?.stopSequence).toBe("3");
+    });
+
+    it("is undefined without a travelled shape", () => {
+        expect(boardingStop(shapes.map(shape => ({ ...shape, travelled: false })))).toBeUndefined();
     });
 
 });
