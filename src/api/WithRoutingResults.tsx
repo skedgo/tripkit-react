@@ -399,6 +399,16 @@ function withRoutingResults<P extends RResultsConsumerProps>(Consumer: any) {
                     if (!tripUpdate || updateURL !== trip.updateURL) {
                         return undefined;
                     }
+                    // Workaround: realtime responses can omit booking data needed by an open booking card.
+                    for (const { id, booking } of trip.segments) {
+                        if (!id || !booking) {
+                            continue;
+                        }
+                        const updatedSegment = tripUpdate.segments.find(segment => segment.id === id);
+                        if (updatedSegment && !updatedSegment.booking) {
+                            updatedSegment.booking = booking;
+                        }
+                    }
                     const selectedTGroup = trip as TripGroup;
                     tripUpdate.reference = trip.reference;
                     selectedTGroup.replaceAlternative(selectedTGroup.getSelectedTrip(), tripUpdate);

@@ -10,7 +10,7 @@ import Location from "../model/Location";
 import RoutingQuery, { TimePreference } from "../model/RoutingQuery";
 import MultiGeocoder from "../geocode/MultiGeocoder";
 import LatLng from "../model/LatLng";
-import * as queryString from "query-string";
+import queryString from "query-string";
 import Util from "../util/Util";
 import { TKError } from "../error/TKError";
 import { ERROR_LOADING_DEEP_LINK } from "../error/TKErrorHelper";
@@ -321,7 +321,7 @@ class TKStateUrl extends React.Component<IProps, {}> {
             }
             const settings = TKShareHelper.parseSettingsQueryParam();
             if (settings) {
-                const update = Util.deserialize({ ...Util.serialize(tKState.userProfile), settings }, TKUserProfile);
+                const update = Util.deserialize({ ...Util.serialize(tKState.userProfile), ...settings }, TKUserProfile);
                 // If doing instead
                 // const update = Util.iAssign(tKState.userProfile, settings);
                 // the undefined properties in settings override those in userProfile.
