@@ -510,13 +510,19 @@ function withServiceResults<P extends IServiceResConsumerProps>(Consumer: React.
                     region: departure.startStop!.region,
                     services: [service]
                 }).then((result: LatestResult) => {
-                    const predictions = result.services.find((update: RTServiceDepartureUpdate) =>
-                        update.serviceTripID === departure.serviceTripID)?.stops;
-                    if (!predictions || predictions.length === 0) {
+                    const update = result.services.find((update: RTServiceDepartureUpdate) =>
+                        update.serviceTripID === departure.serviceTripID);
+                    if (!update) {
                         return;
                     }
-                    const stops: ServiceStopLocation[] = serviceDetail.shapes!.flatMap(shape => shape.stops ?? []);
-                    serviceStopsRealtime(stops, predictions).forEach((times, i) => { stops[i].realtime = times; });
+                    if (update.realtimeVehicle) {
+                        departure.serviceRealtimeVehicle = update.realtimeVehicle;
+                    }
+                    const predictions = update.stops;
+                    if (predictions && predictions.length > 0) {
+                        const stops: ServiceStopLocation[] = serviceDetail.shapes!.flatMap(shape => shape.stops ?? []);
+                        serviceStopsRealtime(stops, predictions).forEach((times, i) => { stops[i].realtime = times; });
+                    }
                     // Since mutably updated the state.
                     if (departure === this.state.selected) {
                         this.forceUpdate();

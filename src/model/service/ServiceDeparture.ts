@@ -7,6 +7,7 @@ import ServiceDetail from "./ServiceDetail";
 import RealTimeVehicle from "./RealTimeVehicle";
 import RealTimeAlert, { AlertSeverity } from "./RealTimeAlert";
 import { alertSeverity } from "../trip/Segment";
+import { newerVehicle } from "../../service/NewerVehicle";
 
 @JsonObject
 class ServiceDeparture {
@@ -58,6 +59,10 @@ class ServiceDeparture {
     public endStop?: StopLocation; // It's set when endStopCode comes (see endStopCode comment above)
     public realtimeUpdate: RTServiceDepartureUpdate = new RTServiceDepartureUpdate();
     public serviceDetail: ServiceDetail | undefined;
+    /**
+     * From the whole-service real-time update polled while the service's details are shown.
+     */
+    public serviceRealtimeVehicle: RealTimeVehicle | undefined = undefined;
 
     public alerts: RealTimeAlert[] = [];
 
@@ -79,9 +84,10 @@ class ServiceDeparture {
     }
 
     get realtimeVehicle(): RealTimeVehicle | undefined {
-        return this.realtimeUpdate && this.realtimeUpdate.realtimeVehicle ? this.realtimeUpdate.realtimeVehicle :
+        const departureVehicle = this.realtimeUpdate && this.realtimeUpdate.realtimeVehicle ? this.realtimeUpdate.realtimeVehicle :
             this.serviceDetail && this.serviceDetail.realtimeVehicle ? this.serviceDetail.realtimeVehicle :
                 this._realtimeVehicle;
+        return newerVehicle(departureVehicle, this.serviceRealtimeVehicle);
     }
 
     get hasAlerts(): boolean {
