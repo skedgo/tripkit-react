@@ -80,8 +80,13 @@ function withServiceResults<P extends IServiceResConsumerProps>(Consumer: React.
                 }
                 this.forceUpdate(); //to update 'time to depart' labels
                 if (Features.instance.realtimeEnabled) {
-                    this.realtimeUpdate();
-                    this.serviceRealtimeUpdate();
+                    // As on iOS, only the whole-service poll runs while a service's details are shown, and the
+                    // departures resume once they're closed.
+                    if (this.state.selected) {
+                        this.serviceRealtimeUpdate();
+                    } else {
+                        this.realtimeUpdate();
+                    }
                 }
             }, 10000);
 
