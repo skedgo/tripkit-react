@@ -2,12 +2,18 @@ import { JsonObject, JsonProperty } from "json2typescript";
 import Color from "../trip/Color";
 import ModeInfo from "../trip/ModeInfo";
 import StopLocation from "../StopLocation";
-import RTServiceDepartureUpdate from "./RTServiceDepartureUpdate";
+import type RTServiceDepartureUpdate from "./RTServiceDepartureUpdate";
 import ServiceDetail from "./ServiceDetail";
 import RealTimeVehicle from "./RealTimeVehicle";
 import RealTimeAlert, { AlertSeverity } from "./RealTimeAlert";
 import { alertSeverity } from "../trip/Segment";
 import { newerVehicle } from "../../service/NewerVehicle";
+import { boardingStop, serviceStopsRealtime } from "../../service/ServiceStopsRealtime";
+
+type DepartureRealtime = {
+    boardingDeparture?: number;
+    vehicle?: RealTimeVehicle;
+};
 
 @JsonObject
 class ServiceDeparture {
@@ -57,25 +63,37 @@ class ServiceDeparture {
     public startStopCode: string = "";
     public startTimezone: string = "";  // startStop also has it, but sometimes startStop couldn't be set.
     public endStop?: StopLocation; // It's set when endStopCode comes (see endStopCode comment above)
-    public realtimeUpdate: RTServiceDepartureUpdate = new RTServiceDepartureUpdate();
     public serviceDetail: ServiceDetail | undefined;
-    /**
-     * From the whole-service real-time update polled while the service's details are shown.
-     */
-    public serviceRealtimeVehicle: RealTimeVehicle | undefined = undefined;
-    /**
-     * Real-time departure at the boarding stop from the whole-service update, which replaces the per-departure update
-     * while the service's details are shown. Cleared when a per-departure update arrives, so the latest one wins.
-     */
-    public serviceRealtimeDeparture: number | undefined = undefined;
+    private realtime: DepartureRealtime = {};
 
     public alerts: RealTimeAlert[] = [];
 
-    get realTimeDeparture(): number | undefined {
-        if (this.serviceRealtimeDeparture) {
-            return this.serviceRealtimeDeparture;
+    public applyDepartureRealtime(update: RTServiceDepartureUpdate): void {
+        this.realtime = {
+            boardingDeparture: update.startTime,
+            vehicle: newerVehicle(this.realtime.vehicle, update.realtimeVehicle)
+        };
+    }
+
+    public applyServiceRealtime(update: RTServiceDepartureUpdate): void {
+        const shapes = this.serviceDetail?.shapes;
+        const predictions = update.stops;
+        let boardingDeparture: number | undefined;
+        if (shapes && predictions?.length) {
+            const stops = shapes.flatMap(shape => shape.stops ?? []);
+            serviceStopsRealtime(stops, predictions).forEach((times, index) => {
+                stops[index].realtime = times;
+            });
+            boardingDeparture = boardingStop(shapes)?.realtime?.departure;
         }
-        return this.realtimeUpdate && this.realtimeUpdate.startTime ? this.realtimeUpdate.startTime : this._realTimeDeparture;
+        this.realtime = {
+            boardingDeparture: boardingDeparture ?? this.realtime.boardingDeparture,
+            vehicle: newerVehicle(this.realtime.vehicle, update.realtimeVehicle)
+        };
+    }
+
+    get realTimeDeparture(): number | undefined {
+        return this.realtime.boardingDeparture || this._realTimeDeparture;
     }
 
     get actualStartTime(): number {
@@ -92,10 +110,8 @@ class ServiceDeparture {
     }
 
     get realtimeVehicle(): RealTimeVehicle | undefined {
-        const departureVehicle = this.realtimeUpdate && this.realtimeUpdate.realtimeVehicle ? this.realtimeUpdate.realtimeVehicle :
-            this.serviceDetail && this.serviceDetail.realtimeVehicle ? this.serviceDetail.realtimeVehicle :
-                this._realtimeVehicle;
-        return newerVehicle(departureVehicle, this.serviceRealtimeVehicle);
+        const initialVehicle = this.serviceDetail?.realtimeVehicle ?? this._realtimeVehicle;
+        return newerVehicle(this.realtime.vehicle, initialVehicle);
     }
 
     get hasAlerts(): boolean {

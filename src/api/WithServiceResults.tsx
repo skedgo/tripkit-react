@@ -20,8 +20,6 @@ import StopsData from "../data/StopsData";
 import TripUtil from "../trip/TripUtil";
 import { TKError } from "../error/TKError";
 import { ERROR_DEPARTURES_FROM_OLD_REQUEST, default as TKErrorHelper } from "../error/TKErrorHelper";
-import ServiceStopLocation from "../model/ServiceStopLocation";
-import { boardingStop, serviceStopsRealtime } from "../service/ServiceStopsRealtime";
 
 export interface IWithServiceResultsProps {
     onSegmentServiceChange: (segment: Segment, service: ServiceDeparture, callback?: (segmentReplacement: Segment) => void) => void;
@@ -487,8 +485,7 @@ function withServiceResults<P extends IServiceResConsumerProps>(Consumer: React.
                         // correspond to different stops.
                         if (service && (service.startStopCode === undefined || service.startStopCode === departure.startStopCode)) {
                             servicesById.delete(departure.serviceTripID);
-                            departure.realtimeUpdate = service;
-                            departure.serviceRealtimeDeparture = undefined;
+                            departure.applyDepartureRealtime(service);
                         }
                     }
                     // Since mutably updated the state.
@@ -518,23 +515,10 @@ function withServiceResults<P extends IServiceResConsumerProps>(Consumer: React.
                 }).then((result: LatestResult) => {
                     const update = result.services.find((update: RTServiceDepartureUpdate) =>
                         update.serviceTripID === departure.serviceTripID);
-                    if (!update) {
+                    if (!update || departure.serviceDetail !== serviceDetail) {
                         return;
                     }
-                    if (update.realtimeVehicle) {
-                        departure.serviceRealtimeVehicle = update.realtimeVehicle;
-                    }
-                    const predictions = update.stops;
-                    if (predictions && predictions.length > 0) {
-                        const stops: ServiceStopLocation[] = serviceDetail.shapes!.flatMap(shape => shape.stops ?? []);
-                        serviceStopsRealtime(stops, predictions).forEach((times, i) => { stops[i].realtime = times; });
-                        // The departures tick is paused meanwhile, so the boarding visit's time comes from here.
-                        // Without a travelled shape or a prediction for it, the per-departure update stays.
-                        const boardingDeparture = boardingStop(serviceDetail.shapes!)?.realtime?.departure;
-                        if (boardingDeparture !== undefined) {
-                            departure.serviceRealtimeDeparture = boardingDeparture;
-                        }
-                    }
+                    departure.applyServiceRealtime(update);
                     // Since mutably updated the state.
                     if (departure === this.state.selected) {
                         this.forceUpdate();
