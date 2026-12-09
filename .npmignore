@@ -6,6 +6,7 @@
 /public
 /scripts
 /src
+/test
 /.babelrc
 /.env
 /.gitignore
