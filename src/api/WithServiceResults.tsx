@@ -20,6 +20,8 @@ import StopsData from "../data/StopsData";
 import TripUtil from "../trip/TripUtil";
 import { TKError } from "../error/TKError";
 import { ERROR_DEPARTURES_FROM_OLD_REQUEST, default as TKErrorHelper } from "../error/TKErrorHelper";
+import ServiceStopLocation from "../model/ServiceStopLocation";
+import { serviceStopsRealtime } from "../service/ServiceStopsRealtime";
 
 export interface IWithServiceResultsProps {
     onSegmentServiceChange: (segment: Segment, service: ServiceDeparture, callback?: (segmentReplacement: Segment) => void) => void;
@@ -53,6 +55,7 @@ function withServiceResults<P extends IServiceResConsumerProps>(Consumer: React.
         public prevDeparturesCount = -1;
 
         public awaitingRealtime = false;
+        public awaitingServiceRealtime = false;
         public rTSchedule: any;
 
         public eventBus: EventEmitter = new EventEmitter();
@@ -78,6 +81,7 @@ function withServiceResults<P extends IServiceResConsumerProps>(Consumer: React.
                 this.forceUpdate(); //to update 'time to depart' labels
                 if (Features.instance.realtimeEnabled) {
                     this.realtimeUpdate();
+                    this.serviceRealtimeUpdate();
                 }
             }, 10000);
 
@@ -180,7 +184,11 @@ function withServiceResults<P extends IServiceResConsumerProps>(Consumer: React.
                         const departureUpdate = departure;
                         departureUpdate.serviceDetail = result;
                         if (departure === this.state.selected) {
-                            this.setState({ selected: departureUpdate });
+                            this.setState({ selected: departureUpdate }, () => {
+                                if (Features.instance.realtimeEnabled) {
+                                    this.serviceRealtimeUpdate();
+                                }
+                            });
                         }
                     }
                     ).catch((error: Error) => {
@@ -479,6 +487,44 @@ function withServiceResults<P extends IServiceResConsumerProps>(Consumer: React.
                     }
                     // Since mutably updated the state.
                     this.forceUpdate();
+                });
+        }
+
+        /**
+         * Updates the stops of the selected service's details, requesting real-time for the whole service rather than
+         * for the visit at the timetable's stop.
+         */
+        public serviceRealtimeUpdate() {
+            const departure = this.state.selected;
+            const serviceDetail = departure?.serviceDetail;
+            if (this.awaitingServiceRealtime || !departure || !serviceDetail?.shapes || departure.realTimeStatus !== "IS_REAL_TIME") {
+                return;
+            }
+            const service = new RTServiceDepartureUpdate();
+            service.serviceTripID = departure.serviceTripID;
+            service.operator = departure.operator;
+
+            this.awaitingServiceRealtime = true;
+            TripGoApi.apiCallT("latest.json", NetworkUtil.MethodType.POST, LatestResult,
+                {
+                    region: departure.startStop!.region,
+                    services: [service]
+                }).then((result: LatestResult) => {
+                    const predictions = result.services.find((update: RTServiceDepartureUpdate) =>
+                        update.serviceTripID === departure.serviceTripID)?.stops;
+                    if (!predictions || predictions.length === 0) {
+                        return;
+                    }
+                    const stops: ServiceStopLocation[] = serviceDetail.shapes!.flatMap(shape => shape.stops ?? []);
+                    serviceStopsRealtime(stops, predictions).forEach((times, i) => { stops[i].realtime = times; });
+                    // Since mutably updated the state.
+                    if (departure === this.state.selected) {
+                        this.forceUpdate();
+                    }
+                }).catch((error: Error) => {
+                    console.log(error);
+                }).finally(() => {
+                    this.awaitingServiceRealtime = false;
                 });
         }
 

@@ -1,6 +1,7 @@
 import { Any, JsonObject, JsonProperty } from "json2typescript";
 import DateTimeUtil from "../util/DateTimeUtil";
 import LatLng from "./LatLng";
+import { StopRealtimeTimes } from "../service/ServiceStopsRealtime";
 
 @JsonObject
 class ServiceStopLocation extends LatLng {
@@ -28,6 +29,11 @@ class ServiceStopLocation extends LatLng {
      */
     @JsonProperty('stopSequence', String, true)
     public stopSequence: string | undefined = undefined;
+
+    /**
+     * Set from whole-service real-time updates. Undefined when the timetable times apply.
+     */
+    public realtime: StopRealtimeTimes | undefined = undefined;
 
     get code(): string {
         return this._code;
