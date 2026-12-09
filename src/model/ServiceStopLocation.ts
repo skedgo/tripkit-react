@@ -22,6 +22,12 @@ class ServiceStopLocation extends LatLng {
     private _relativeDeparture: number | null = null;
     @JsonProperty('wheelchairAccessible', Boolean, true)
     private _wheelchairAccessible: boolean | null = null;
+    /**
+     * Identifies this visit within its trip, also when the trip stops here more than once. Opaque: only compare it for
+     * equality with RTServiceStopUpdate.stopSequence.
+     */
+    @JsonProperty('stopSequence', String, true)
+    public stopSequence: string | undefined = undefined;
 
     get code(): string {
         return this._code;
