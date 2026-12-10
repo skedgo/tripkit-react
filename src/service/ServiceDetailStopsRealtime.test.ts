@@ -9,8 +9,6 @@ function stopsOf(json: { shapes: { stops: any[] }[] }): TimetableStop[] {
         .map(stop => ({
             code: stop.code,
             stopSequence: stop.stopSequence,
-            arrival: stop.arrival ?? null,
-            departure: stop.departure ?? null,
             realTimeArrival: stop.realTimeArrival,
             realTimeDeparture: stop.realTimeDeparture
         }));
