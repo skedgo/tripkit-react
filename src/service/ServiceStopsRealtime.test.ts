@@ -4,7 +4,7 @@ import serviceJson from "../../test/fixtures/service-darwin-loop-stopSequence.js
 import latestJson from "../../test/fixtures/latest-darwin-loop-stopSequence.json";
 
 const timetable: TimetableStop[] = serviceJson.shapes.flatMap(shape => shape.stops)
-    .map(stop => ({ code: stop.code, stopSequence: stop.stopSequence, arrival: stop.arrival ?? null, departure: stop.departure ?? null }));
+    .map(stop => ({ code: stop.code, stopSequence: stop.stopSequence }));
 const predictions: StopPrediction[] = latestJson.services[0].stops!;
 
 function withoutKeys<T extends { stopSequence?: string }>(items: T[]): T[] {
@@ -33,7 +33,7 @@ describe("serviceStopsRealtime", () => {
 
     it("keeps the current times of stops without a prediction, as the backend projects delays, not the app", () => {
         // Such as real-time from service.json or an earlier response
-        const current = timetable.map(stop => ({ ...stop, realtime: { arrival: stop.arrival ?? undefined, departure: (stop.departure ?? 0) + 120 } }));
+        const current = timetable.map(stop => ({ ...stop, realtime: { arrival: 1, departure: 2 } }));
         const without047 = predictions.filter(prediction => prediction.stopSequence !== "18");
         const result = serviceStopsRealtime(current, without047);
 

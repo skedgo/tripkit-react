@@ -1,12 +1,10 @@
 /**
- * A stop of a `service.json` shape, with its timetable times in seconds since 1970, and its real-time times where the
- * server already held them when it responded.
+ * The stop input contract for the real-time helpers in this module. At runtime, callers pass `ServiceStopLocation`
+ * objects from `service.json` shapes. Tests can pass plain objects with the same fields.
  */
 export interface TimetableStop {
     code: string;
     stopSequence?: string;
-    arrival: number | null;
-    departure: number | null;
     realTimeArrival?: number;
     realTimeDeparture?: number;
     /** The real-time times shown now, if any. */
