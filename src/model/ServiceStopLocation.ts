@@ -17,6 +17,14 @@ class ServiceStopLocation extends LatLng {
     private _arrival: string | number | null = null;
     @JsonProperty('departure', Any, true)
     private _departure: string | number | null = null;
+    /**
+     * Only in `service.json`, and only where the server already holds real-time for this visit. `arrival` and `departure`
+     * stay the timetable.
+     */
+    @JsonProperty('realTimeArrival', Number, true)
+    public realTimeArrival: number | undefined = undefined;
+    @JsonProperty('realTimeDeparture', Number, true)
+    public realTimeDeparture: number | undefined = undefined;
     @JsonProperty('relativeArrival', Number, true)
     private _relativeArrival: number | null = null;
     @JsonProperty('relativeDeparture', Number, true)
@@ -31,7 +39,8 @@ class ServiceStopLocation extends LatLng {
     public stopSequence: string | undefined = undefined;
 
     /**
-     * Set from whole-service real-time updates. Undefined when the timetable times apply.
+     * Set from the real-time in `service.json` and then from whole-service real-time updates. Undefined when the
+     * timetable times apply.
      */
     public realtime: StopRealtimeTimes | undefined = undefined;
 

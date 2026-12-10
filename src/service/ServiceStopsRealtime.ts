@@ -1,9 +1,14 @@
-/** A stop of a `service.json` shape, with its timetable times in seconds since 1970. */
+/**
+ * A stop of a `service.json` shape, with its timetable times in seconds since 1970, and its real-time times where the
+ * server already held them when it responded.
+ */
 export interface TimetableStop {
     code: string;
     stopSequence?: string;
     arrival: number | null;
     departure: number | null;
+    realTimeArrival?: number;
+    realTimeDeparture?: number;
 }
 
 /** A stop of a whole-service `latest.json` response, with predicted times in seconds since 1970. */
@@ -38,10 +43,21 @@ export function serviceStopsRealtime(stops: TimetableStop[], predictions: StopPr
         byStopCode.set(prediction.stopCode, prediction);
     }
 
+    return stopsRealtime(stops, stops.map(stop => bySequence.size > 0 && stop.stopSequence !== undefined ?
+        bySequence.get(stop.stopSequence) : byStopCode.get(stop.code)));
+}
+
+/**
+ * The real-time times that `service.json` has for its stops, completed as for a whole-service `latest.json` response.
+ */
+export function serviceDetailStopsRealtime(stops: TimetableStop[]): (StopRealtimeTimes | undefined)[] {
+    return stopsRealtime(stops, stops.map(stop => ({ arrival: stop.realTimeArrival, departure: stop.realTimeDeparture })));
+}
+
+function stopsRealtime(stops: TimetableStop[], predictions: (StopRealtimeTimes | undefined)[]): (StopRealtimeTimes | undefined)[] {
     let delay = 0;
-    return stops.map(stop => {
-        const prediction = bySequence.size > 0 && stop.stopSequence !== undefined ?
-            bySequence.get(stop.stopSequence) : byStopCode.get(stop.code);
+    return stops.map((stop, index) => {
+        const prediction = predictions[index];
         const newArrival = prediction?.arrival;
         const newDeparture = prediction?.departure;
         if (newArrival !== undefined && stop.arrival !== null) {
