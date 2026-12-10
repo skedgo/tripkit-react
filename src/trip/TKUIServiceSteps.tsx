@@ -40,6 +40,7 @@ class TKUIServiceSteps extends React.Component<IProps, {}> {
 
     public render(): React.ReactNode {
         const {steps, classes, timezone, t} = this.props;
+        const format = (time: number) => DateTimeUtil.momentFromTimeTZ(time * 1000, timezone).format(DateTimeUtil.timeFormat(false));
         const stops: ServiceStopLocation[] = [];
         // Array mapping stop index to the 'travelled' flag of it's shape.
         const travelledStops: boolean[] = [];
@@ -49,9 +50,12 @@ class TKUIServiceSteps extends React.Component<IProps, {}> {
             shapeStops.forEach(() => travelledStops.push(shape.travelled));
         });
         const stepElements = stops.map((stop: ServiceStopLocation, stopI: number) => {
-            const leftLabel = stop.departure ?
-                DateTimeUtil.momentFromTimeTZ(stop.departure * 1000, timezone).format(DateTimeUtil.timeFormat(false)) :
-                stop.arrival ? DateTimeUtil.momentFromTimeTZ(stop.arrival * 1000, timezone).format(DateTimeUtil.timeFormat(false)) : "";
+            const timetableTime = stop.departure ? stop.departure : stop.arrival;
+            const realtimeTime = stop.departure ? stop.realtime?.departure : stop.realtime?.arrival;
+            const leftLabel = realtimeTime ? format(realtimeTime) : timetableTime ? format(timetableTime) : "";
+            // Colours as in TKUIServiceDepartureRow, which doesn't highlight early times either.
+            const realtimeDiffInMinutes = realtimeTime && timetableTime ?
+                Math.floor(realtimeTime / 60) - Math.floor(timetableTime / 60) : undefined;
             const ariaLabel = stop.name + ", " + t("At.X", {0: leftLabel}) + ". ";
             const travelledStop = travelledStops[stopI];
             const firstStop = stopI === 0;
@@ -64,7 +68,10 @@ class TKUIServiceSteps extends React.Component<IProps, {}> {
                      tabIndex={0}
                      aria-label={ariaLabel}
                 >
-                    <div className={classes.leftLabel}>
+                    <div className={classNames(classes.leftLabel,
+                        realtimeDiffInMinutes === 0 && classes.onTime,
+                        realtimeDiffInMinutes !== undefined && realtimeDiffInMinutes > 0 &&
+                        (realtimeDiffInMinutes > 5 ? classes.veryDelayed : classes.delayed))}>
                         {leftLabel}
                     </div>
                     <div className={classes.linePanel}>
