@@ -20,6 +20,7 @@ import StopsData from "../data/StopsData";
 import TripUtil from "../trip/TripUtil";
 import { TKError } from "../error/TKError";
 import { ERROR_DEPARTURES_FROM_OLD_REQUEST, default as TKErrorHelper } from "../error/TKErrorHelper";
+import { serviceRealtimeCapable } from "../service/ServiceRealtimeCapable";
 
 export interface IWithServiceResultsProps {
     onSegmentServiceChange: (segment: Segment, service: ServiceDeparture, callback?: (segmentReplacement: Segment) => void) => void;
@@ -500,7 +501,8 @@ function withServiceResults<P extends IServiceResConsumerProps>(Consumer: React.
         public serviceRealtimeUpdate() {
             const departure = this.state.selected;
             const serviceDetail = departure?.serviceDetail;
-            if (this.awaitingServiceRealtime || !departure || !serviceDetail?.shapes || departure.realTimeStatus !== "IS_REAL_TIME") {
+            if (this.awaitingServiceRealtime || !departure || !serviceDetail?.shapes ||
+                !serviceRealtimeCapable(departure.realTimeStatus, serviceDetail.realTimeStatus)) {
                 return;
             }
             const service = new RTServiceDepartureUpdate();
