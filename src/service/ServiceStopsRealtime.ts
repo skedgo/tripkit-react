@@ -21,18 +21,17 @@ export interface StopPrediction {
     departure?: number;
 }
 
-/** Real-time times of a stop, predicted or estimated from the delay at an earlier stop. */
+/** Real-time times of a stop. */
 export interface StopRealtimeTimes {
     arrival?: number;
     departure?: number;
 }
 
 /**
- * Applies the stop predictions of a whole-service `latest.json` response to the stops of its `service.json`, in order.
+ * Applies the stop predictions of a whole-service `latest.json` response to the stops of its `service.json`.
  *
- * Returns, per stop, its real-time times, or undefined to keep the timetable. A stop before the first predicted one keeps
- * its current times. A stop after a predicted one but without a prediction of its own is shifted by the delay at the last
- * predicted stop. Mirrors `TKRealTimeFetcher` in TripKit iOS.
+ * Returns, per stop, its real-time times, or undefined to keep the timetable. A stop without a prediction keeps its
+ * current times: projecting a delay onto it is up to the backend, as on iOS.
  */
 export function serviceStopsRealtime(stops: TimetableStop[], predictions: StopPrediction[]): (StopRealtimeTimes | undefined)[] {
     // A stop code doesn't tell apart the visits of a service that stops somewhere more than once, such as a loop
@@ -46,28 +45,16 @@ export function serviceStopsRealtime(stops: TimetableStop[], predictions: StopPr
         byStopCode.set(prediction.stopCode, prediction);
     }
 
-    let predicted = false;
-    let delay = 0;
     return stops.map(stop => {
         const prediction = bySequence.size > 0 && stop.stopSequence !== undefined ?
             bySequence.get(stop.stopSequence) : byStopCode.get(stop.code);
-        const newArrival = prediction?.arrival;
-        const newDeparture = prediction?.departure;
-        predicted = predicted || newArrival !== undefined || newDeparture !== undefined;
-        if (!predicted) {
-            // As on iOS, so a response that no longer covers a stop doesn't drop the real-time it had from service.json
+        if (!prediction || (prediction.arrival === undefined && prediction.departure === undefined)) {
             return stop.realtime;
         }
-        if (newArrival !== undefined && stop.arrival !== null) {
-            delay = newArrival - stop.arrival;
-        }
-        if (newDeparture !== undefined && stop.departure !== null) {
-            delay = newDeparture - stop.departure;
-        }
-        const shift = Math.abs(delay) > 1 ? delay : 0;
-        const arrival = newArrival ?? (stop.arrival !== null && shift !== 0 ? stop.arrival + shift : undefined);
-        const departure = newDeparture ?? (stop.departure !== null && shift !== 0 ? stop.departure + shift : undefined);
-        return arrival === undefined && departure === undefined ? undefined : { arrival, departure };
+        return {
+            arrival: prediction.arrival ?? stop.realtime?.arrival,
+            departure: prediction.departure ?? stop.realtime?.departure
+        };
     });
 }
 
