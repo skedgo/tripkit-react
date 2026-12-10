@@ -8,7 +8,8 @@ import RealTimeVehicle from "./RealTimeVehicle";
 import RealTimeAlert, { AlertSeverity } from "./RealTimeAlert";
 import { alertSeverity } from "../trip/Segment";
 import { newerVehicle } from "../../service/NewerVehicle";
-import { boardingStop, serviceStopsRealtime } from "../../service/ServiceStopsRealtime";
+import { boardingStop, serviceDetailStopsRealtime, serviceStopsRealtime, StopRealtimeTimes } from "../../service/ServiceStopsRealtime";
+import type ServiceStopLocation from "../ServiceStopLocation";
 
 type DepartureRealtime = {
     boardingDeparture?: number;
@@ -63,7 +64,7 @@ class ServiceDeparture {
     public startStopCode: string = "";
     public startTimezone: string = "";  // startStop also has it, but sometimes startStop couldn't be set.
     public endStop?: StopLocation; // It's set when endStopCode comes (see endStopCode comment above)
-    public serviceDetail: ServiceDetail | undefined;
+    private _serviceDetail: ServiceDetail | undefined;
     private realtime: DepartureRealtime = {};
 
     public alerts: RealTimeAlert[] = [];
@@ -75,21 +76,40 @@ class ServiceDeparture {
         };
     }
 
+    get serviceDetail(): ServiceDetail | undefined {
+        return this._serviceDetail;
+    }
+
+    set serviceDetail(serviceDetail: ServiceDetail | undefined) {
+        this._serviceDetail = serviceDetail;
+        // Otherwise every stop of a late service reads as on time until the first whole-service update (RM26721)
+        this.applyStopsRealtime(serviceDetailStopsRealtime);
+    }
+
     public applyServiceRealtime(update: RTServiceDepartureUpdate): void {
-        const shapes = this.serviceDetail?.shapes;
         const predictions = update.stops;
-        let boardingDeparture: number | undefined;
-        if (shapes && predictions?.length) {
-            const stops = shapes.flatMap(shape => shape.stops ?? []);
-            serviceStopsRealtime(stops, predictions).forEach((times, index) => {
-                stops[index].realtime = times;
-            });
-            boardingDeparture = boardingStop(shapes)?.realtime?.departure;
+        if (predictions?.length) {
+            this.applyStopsRealtime(stops => serviceStopsRealtime(stops, predictions));
         }
         this.realtime = {
-            boardingDeparture: boardingDeparture ?? this.realtime.boardingDeparture,
+            ...this.realtime,
             vehicle: newerVehicle(this.realtime.vehicle, update.realtimeVehicle)
         };
+    }
+
+    private applyStopsRealtime(stopsRealtime: (stops: ServiceStopLocation[]) => (StopRealtimeTimes | undefined)[]): void {
+        const shapes = this.serviceDetail?.shapes;
+        if (!shapes) {
+            return;
+        }
+        const stops = shapes.flatMap(shape => shape.stops ?? []);
+        stopsRealtime(stops).forEach((times, index) => {
+            stops[index].realtime = times;
+        });
+        const boardingDeparture = boardingStop(shapes)?.realtime?.departure;
+        if (boardingDeparture !== undefined) {
+            this.realtime = { ...this.realtime, boardingDeparture };
+        }
     }
 
     get realTimeDeparture(): number | undefined {

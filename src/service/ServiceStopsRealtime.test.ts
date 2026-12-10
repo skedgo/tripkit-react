@@ -31,22 +31,36 @@ describe("serviceStopsRealtime", () => {
         expect(result[18]).toEqual({ arrival: 1796796857, departure: 1796796887 });
     });
 
-    it("shifts stops without a prediction by the delay at the stop before", () => {
+    it("keeps the current times of stops without a prediction, as the backend projects delays, not the app", () => {
+        // Such as real-time from service.json or an earlier response
+        const current = timetable.map(stop => ({ ...stop, realtime: { arrival: stop.arrival ?? undefined, departure: (stop.departure ?? 0) + 120 } }));
         const without047 = predictions.filter(prediction => prediction.stopSequence !== "18");
-        const result = serviceStopsRealtime(timetable, without047);
+        const result = serviceStopsRealtime(current, without047);
 
-        // 046 leaves 11 s early, so does the second 047
+        // Before the first prediction
+        expect(result[0]).toBe(current[0].realtime);
+        expect(result[14]).toBe(current[14].realtime);
+        expect(result[15]).toEqual({ arrival: 1796796647, departure: 1796796650 });
+        // Between predictions
         expect(result[16]).toEqual({ arrival: 1796796751, departure: 1796796769 });
-        expect(result[17]).toEqual({ arrival: 1796796781 - 11, departure: 1796796781 - 11 });
+        expect(result[17]).toBe(current[17].realtime);
         expect(result[18]).toEqual({ arrival: 1796796857, departure: 1796796887 });
     });
 
-    it("ignores a delay of a second or less", () => {
-        const onTime = [{ stopCode: "144", stopSequence: "16", arrival: 1796796721, departure: 1796796721 }];
-        const result = serviceStopsRealtime(timetable, onTime);
+    it("keeps the timetable of stops without a prediction or real-time, also after a late one", () => {
+        const without047 = predictions.filter(prediction => prediction.stopSequence !== "18");
+        const result = serviceStopsRealtime(timetable, without047);
 
-        expect(result[15]).toEqual({ arrival: 1796796721, departure: 1796796721 });
-        expect(result[16]).toBeUndefined();
+        expect(result[16]).toEqual({ arrival: 1796796751, departure: 1796796769 });
+        expect(result[17]).toBeUndefined();
+    });
+
+    it("keeps the current time that a prediction doesn't have", () => {
+        const current = timetable.map(stop => ({ ...stop, realtime: { arrival: 1, departure: 2 } }));
+        const arrivalOnly = [{ stopCode: "144", stopSequence: "16", arrival: 1796796647 }];
+        const result = serviceStopsRealtime(current, arrivalOnly);
+
+        expect(result[15]).toEqual({ arrival: 1796796647, departure: 2 });
     });
 
     it("falls back to the stop code when the response has no keys", () => {
