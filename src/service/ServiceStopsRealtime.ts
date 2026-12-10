@@ -9,6 +9,8 @@ export interface TimetableStop {
     departure: number | null;
     realTimeArrival?: number;
     realTimeDeparture?: number;
+    /** The real-time times shown now, if any. */
+    realtime?: StopRealtimeTimes;
 }
 
 /** A stop of a whole-service `latest.json` response, with predicted times in seconds since 1970. */
@@ -28,8 +30,9 @@ export interface StopRealtimeTimes {
 /**
  * Applies the stop predictions of a whole-service `latest.json` response to the stops of its `service.json`, in order.
  *
- * Returns, per stop, its real-time times, or undefined to keep the timetable. A stop after a predicted one but without
- * a prediction of its own is shifted by the delay at the last predicted stop. Mirrors `TKRealTimeFetcher` in TripKit iOS.
+ * Returns, per stop, its real-time times, or undefined to keep the timetable. A stop before the first predicted one keeps
+ * its current times. A stop after a predicted one but without a prediction of its own is shifted by the delay at the last
+ * predicted stop. Mirrors `TKRealTimeFetcher` in TripKit iOS.
  */
 export function serviceStopsRealtime(stops: TimetableStop[], predictions: StopPrediction[]): (StopRealtimeTimes | undefined)[] {
     // A stop code doesn't tell apart the visits of a service that stops somewhere more than once, such as a loop
@@ -43,23 +46,18 @@ export function serviceStopsRealtime(stops: TimetableStop[], predictions: StopPr
         byStopCode.set(prediction.stopCode, prediction);
     }
 
-    return stopsRealtime(stops, stops.map(stop => bySequence.size > 0 && stop.stopSequence !== undefined ?
-        bySequence.get(stop.stopSequence) : byStopCode.get(stop.code)));
-}
-
-/**
- * The real-time times that `service.json` has for its stops, completed as for a whole-service `latest.json` response.
- */
-export function serviceDetailStopsRealtime(stops: TimetableStop[]): (StopRealtimeTimes | undefined)[] {
-    return stopsRealtime(stops, stops.map(stop => ({ arrival: stop.realTimeArrival, departure: stop.realTimeDeparture })));
-}
-
-function stopsRealtime(stops: TimetableStop[], predictions: (StopRealtimeTimes | undefined)[]): (StopRealtimeTimes | undefined)[] {
+    let predicted = false;
     let delay = 0;
-    return stops.map((stop, index) => {
-        const prediction = predictions[index];
+    return stops.map(stop => {
+        const prediction = bySequence.size > 0 && stop.stopSequence !== undefined ?
+            bySequence.get(stop.stopSequence) : byStopCode.get(stop.code);
         const newArrival = prediction?.arrival;
         const newDeparture = prediction?.departure;
+        predicted = predicted || newArrival !== undefined || newDeparture !== undefined;
+        if (!predicted) {
+            // As on iOS, so a response that no longer covers a stop doesn't drop the real-time it had from service.json
+            return stop.realtime;
+        }
         if (newArrival !== undefined && stop.arrival !== null) {
             delay = newArrival - stop.arrival;
         }
@@ -71,6 +69,15 @@ function stopsRealtime(stops: TimetableStop[], predictions: (StopRealtimeTimes |
         const departure = newDeparture ?? (stop.departure !== null && shift !== 0 ? stop.departure + shift : undefined);
         return arrival === undefined && departure === undefined ? undefined : { arrival, departure };
     });
+}
+
+/**
+ * The real-time times that `service.json` has for its stops. Stops without them keep the timetable: projecting a delay
+ * onto them is up to the backend, as on iOS.
+ */
+export function serviceDetailStopsRealtime(stops: TimetableStop[]): (StopRealtimeTimes | undefined)[] {
+    return stops.map(stop => stop.realTimeArrival === undefined && stop.realTimeDeparture === undefined ? undefined :
+        { arrival: stop.realTimeArrival, departure: stop.realTimeDeparture });
 }
 
 /**

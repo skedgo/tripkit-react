@@ -49,6 +49,16 @@ describe("serviceStopsRealtime", () => {
         expect(result[16]).toBeUndefined();
     });
 
+    it("keeps the current times of stops before the first prediction, as iOS does", () => {
+        // Such as real-time from service.json for stops the response no longer covers
+        const current = timetable.map(stop => ({ ...stop, realtime: { arrival: stop.arrival ?? undefined, departure: (stop.departure ?? 0) + 120 } }));
+        const result = serviceStopsRealtime(current, predictions);
+
+        expect(result[0]).toBe(current[0].realtime);
+        expect(result[14]).toBe(current[14].realtime);
+        expect(result[15]).toEqual({ arrival: 1796796647, departure: 1796796650 });
+    });
+
     it("falls back to the stop code when the response has no keys", () => {
         const result = serviceStopsRealtime(withoutKeys(timetable), withoutKeys(predictions));
 

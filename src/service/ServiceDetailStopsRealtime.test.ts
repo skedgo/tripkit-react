@@ -33,13 +33,13 @@ describe("serviceDetailStopsRealtime", () => {
         expect(result[13]).toEqual({ arrival: 1796872042, departure: undefined });
     });
 
-    it("shifts a stop without real-time by the delay at the last stop with it, as for latest.json", () => {
+    it("keeps the timetable for a stop without real-time, as the backend projects delays, not the app", () => {
         const withoutLast = sydney.map((stop, index) => index === 13 ? { ...stop, realTimeArrival: undefined } : stop);
         const result = serviceDetailStopsRealtime(withoutLast);
 
-        // Bridge Street departs 436 s late
+        // Bridge Street departs 436 s late, Circular Quay stays timetabled
         expect(result[12]).toEqual({ arrival: 1796871881, departure: 1796871886 });
-        expect(result[13]).toEqual({ arrival: 1796871660 + 436, departure: undefined });
+        expect(result[13]).toBeUndefined();
     });
 
     it("keeps the timetable for service.json without real-time stop times", () => {
