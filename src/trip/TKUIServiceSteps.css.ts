@@ -22,6 +22,15 @@ export const tKUIServiceStepsDefaultStyle = (theme: TKUITheme) => ({
         ...genStyles.justifyEnd,
         ...genStyles.alignCenter
     },
+    onTime: {
+        color: theme.colorSuccess
+    },
+    delayed: {
+        color: theme.colorWarning
+    },
+    veryDelayed: {
+        color: theme.colorError
+    },
     rightLabel: {
         margin: '12px 16px',
         ...theme.textSizeBody,

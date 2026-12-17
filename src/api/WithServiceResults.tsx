@@ -20,6 +20,7 @@ import StopsData from "../data/StopsData";
 import TripUtil from "../trip/TripUtil";
 import { TKError } from "../error/TKError";
 import { ERROR_DEPARTURES_FROM_OLD_REQUEST, default as TKErrorHelper } from "../error/TKErrorHelper";
+import { serviceRealtimeCapable } from "../service/ServiceRealtimeCapable";
 
 export interface IWithServiceResultsProps {
     onSegmentServiceChange: (segment: Segment, service: ServiceDeparture, callback?: (segmentReplacement: Segment) => void) => void;
@@ -53,6 +54,7 @@ function withServiceResults<P extends IServiceResConsumerProps>(Consumer: React.
         public prevDeparturesCount = -1;
 
         public awaitingRealtime = false;
+        public awaitingServiceRealtime = false;
         public rTSchedule: any;
 
         public eventBus: EventEmitter = new EventEmitter();
@@ -77,7 +79,13 @@ function withServiceResults<P extends IServiceResConsumerProps>(Consumer: React.
                 }
                 this.forceUpdate(); //to update 'time to depart' labels
                 if (Features.instance.realtimeEnabled) {
-                    this.realtimeUpdate();
+                    // As on iOS, only the whole-service poll runs while a service's details are shown, and the
+                    // departures resume once they're closed.
+                    if (this.state.selected) {
+                        this.serviceRealtimeUpdate();
+                    } else {
+                        this.realtimeUpdate();
+                    }
                 }
             }, 10000);
 
@@ -180,7 +188,11 @@ function withServiceResults<P extends IServiceResConsumerProps>(Consumer: React.
                         const departureUpdate = departure;
                         departureUpdate.serviceDetail = result;
                         if (departure === this.state.selected) {
-                            this.setState({ selected: departureUpdate });
+                            this.setState({ selected: departureUpdate }, () => {
+                                if (Features.instance.realtimeEnabled) {
+                                    this.serviceRealtimeUpdate();
+                                }
+                            });
                         }
                     }
                     ).catch((error: Error) => {
@@ -474,11 +486,49 @@ function withServiceResults<P extends IServiceResConsumerProps>(Consumer: React.
                         // correspond to different stops.
                         if (service && (service.startStopCode === undefined || service.startStopCode === departure.startStopCode)) {
                             servicesById.delete(departure.serviceTripID);
-                            departure.realtimeUpdate = service;
+                            departure.applyDepartureRealtime(service);
                         }
                     }
                     // Since mutably updated the state.
                     this.forceUpdate();
+                });
+        }
+
+        /**
+         * Updates the stops of the selected service's details, requesting real-time for the whole service rather than
+         * for the visit at the timetable's stop.
+         */
+        public serviceRealtimeUpdate() {
+            const departure = this.state.selected;
+            const serviceDetail = departure?.serviceDetail;
+            if (this.awaitingServiceRealtime || !departure || !serviceDetail?.shapes ||
+                !serviceRealtimeCapable(departure.realTimeStatus, serviceDetail.realTimeStatus)) {
+                return;
+            }
+            const service = new RTServiceDepartureUpdate();
+            service.serviceTripID = departure.serviceTripID;
+            service.operator = departure.operator;
+
+            this.awaitingServiceRealtime = true;
+            TripGoApi.apiCallT("latest.json", NetworkUtil.MethodType.POST, LatestResult,
+                {
+                    region: departure.startStop!.region,
+                    services: [service]
+                }).then((result: LatestResult) => {
+                    const update = result.services.find((update: RTServiceDepartureUpdate) =>
+                        update.serviceTripID === departure.serviceTripID);
+                    if (!update || departure.serviceDetail !== serviceDetail) {
+                        return;
+                    }
+                    departure.applyServiceRealtime(update);
+                    // Since mutably updated the state.
+                    if (departure === this.state.selected) {
+                        this.forceUpdate();
+                    }
+                }).catch((error: Error) => {
+                    console.log(error);
+                }).finally(() => {
+                    this.awaitingServiceRealtime = false;
                 });
         }
 

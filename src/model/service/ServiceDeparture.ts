@@ -2,11 +2,19 @@ import { JsonObject, JsonProperty } from "json2typescript";
 import Color from "../trip/Color";
 import ModeInfo from "../trip/ModeInfo";
 import StopLocation from "../StopLocation";
-import RTServiceDepartureUpdate from "./RTServiceDepartureUpdate";
+import type RTServiceDepartureUpdate from "./RTServiceDepartureUpdate";
 import ServiceDetail from "./ServiceDetail";
 import RealTimeVehicle from "./RealTimeVehicle";
 import RealTimeAlert, { AlertSeverity } from "./RealTimeAlert";
 import { alertSeverity } from "../trip/Segment";
+import { newerVehicle } from "../../service/NewerVehicle";
+import { boardingStop, serviceDetailStopsRealtime, serviceStopsRealtime, StopRealtimeTimes } from "../../service/ServiceStopsRealtime";
+import type ServiceStopLocation from "../ServiceStopLocation";
+
+type DepartureRealtime = {
+    boardingDeparture?: number;
+    vehicle?: RealTimeVehicle;
+};
 
 @JsonObject
 class ServiceDeparture {
@@ -56,13 +64,56 @@ class ServiceDeparture {
     public startStopCode: string = "";
     public startTimezone: string = "";  // startStop also has it, but sometimes startStop couldn't be set.
     public endStop?: StopLocation; // It's set when endStopCode comes (see endStopCode comment above)
-    public realtimeUpdate: RTServiceDepartureUpdate = new RTServiceDepartureUpdate();
-    public serviceDetail: ServiceDetail | undefined;
+    private _serviceDetail: ServiceDetail | undefined;
+    private realtime: DepartureRealtime = {};
 
     public alerts: RealTimeAlert[] = [];
 
+    public applyDepartureRealtime(update: RTServiceDepartureUpdate): void {
+        this.realtime = {
+            boardingDeparture: update.startTime,
+            vehicle: newerVehicle(this.realtime.vehicle, update.realtimeVehicle)
+        };
+    }
+
+    get serviceDetail(): ServiceDetail | undefined {
+        return this._serviceDetail;
+    }
+
+    set serviceDetail(serviceDetail: ServiceDetail | undefined) {
+        this._serviceDetail = serviceDetail;
+        // Otherwise every stop of a late service reads as on time until the first whole-service update (RM26721)
+        this.applyStopsRealtime(serviceDetailStopsRealtime);
+    }
+
+    public applyServiceRealtime(update: RTServiceDepartureUpdate): void {
+        const predictions = update.stops;
+        if (predictions?.length) {
+            this.applyStopsRealtime(stops => serviceStopsRealtime(stops, predictions));
+        }
+        this.realtime = {
+            ...this.realtime,
+            vehicle: newerVehicle(this.realtime.vehicle, update.realtimeVehicle)
+        };
+    }
+
+    private applyStopsRealtime(stopsRealtime: (stops: ServiceStopLocation[]) => (StopRealtimeTimes | undefined)[]): void {
+        const shapes = this.serviceDetail?.shapes;
+        if (!shapes) {
+            return;
+        }
+        const stops = shapes.flatMap(shape => shape.stops ?? []);
+        stopsRealtime(stops).forEach((times, index) => {
+            stops[index].realtime = times;
+        });
+        const boardingDeparture = boardingStop(shapes)?.realtime?.departure;
+        if (boardingDeparture !== undefined) {
+            this.realtime = { ...this.realtime, boardingDeparture };
+        }
+    }
+
     get realTimeDeparture(): number | undefined {
-        return this.realtimeUpdate && this.realtimeUpdate.startTime ? this.realtimeUpdate.startTime : this._realTimeDeparture;
+        return this.realtime.boardingDeparture || this._realTimeDeparture;
     }
 
     get actualStartTime(): number {
@@ -79,9 +130,8 @@ class ServiceDeparture {
     }
 
     get realtimeVehicle(): RealTimeVehicle | undefined {
-        return this.realtimeUpdate && this.realtimeUpdate.realtimeVehicle ? this.realtimeUpdate.realtimeVehicle :
-            this.serviceDetail && this.serviceDetail.realtimeVehicle ? this.serviceDetail.realtimeVehicle :
-                this._realtimeVehicle;
+        const initialVehicle = this.serviceDetail?.realtimeVehicle ?? this._realtimeVehicle;
+        return newerVehicle(this.realtime.vehicle, initialVehicle);
     }
 
     get hasAlerts(): boolean {
