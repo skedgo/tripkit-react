@@ -1,6 +1,7 @@
 import {JsonObject, JsonProperty} from "json2typescript";
 import RealTimeVehicle from "./RealTimeVehicle";
 import RealTimeAlert from "./RealTimeAlert";
+import RTServiceStopUpdate from "./RTServiceStopUpdate";
 
 @JsonObject
 class RTServiceDepartureUpdate {
@@ -23,6 +24,11 @@ class RTServiceDepartureUpdate {
     public alerts: RealTimeAlert[] | undefined = undefined;
     @JsonProperty("operator", String, true)
     public operator: string | undefined = undefined;
+    /**
+     * Only in responses to requests without startStopCode.
+     */
+    @JsonProperty("stops", [RTServiceStopUpdate], true)
+    public stops: RTServiceStopUpdate[] | undefined = undefined;
 
 }
 
