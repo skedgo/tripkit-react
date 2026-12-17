@@ -1209,20 +1209,25 @@ class TKUITripPlanner extends React.Component<IProps, IState> {
         if (prevProps.query.from !== this.props.query.from && this.props.query.from && this.props.query.from instanceof StopLocation
             && !this.props.directionsView) {
             this.showTimetableFor(this.props.query.from as StopLocation);
-        } else if (prevProps.query.to !== this.props.query.to && this.props.query.to && this.props.query.to instanceof StopLocation
-            && !this.props.directionsView
-            // Don't show timetable if it was the case that the location is a stop that was unresolved and become
-            // resolved, which happens when loading a timetable web-app url. Timetable will be triggered by TKStateUrl.
-            && !(prevProps.query.to && prevProps.query.to.id && prevProps.query.to.id === this.props.query.to.id)) {
-            this.showTimetableFor(this.props.query.to as StopLocation);
-        } else if (prevProps.query.to !== this.props.query.to && this.props.query.to && !this.props.directionsView // Set destination on search view
-            && this.props.query.to.isResolved() && !this.props.query.to.isDroppedPin()
-            && this.props.query.to !== this.state.showLocationDetailsFor) {
-            this.setState({ showLocationDetailsFor: this.props.query.to })
+        } else if (prevProps.query.to !== this.props.query.to && this.props.query.to && !this.props.directionsView) {
+            const destination = this.props.query.to;
+            if (destination instanceof StopLocation) {
+                // TKStateUrl opens the timetable itself while resolving a timetable or service deep link.
+                const resolvingTimetableLink = this.props.waitingStateLoad && prevProps.query.to?.id &&
+                    prevProps.query.to.id === destination.id;
+                if (!resolvingTimetableLink) {
+                    this.showTimetableFor(destination);
+                }
+            } else if (destination.isResolved() && !destination.isDroppedPin() &&
+                destination !== this.state.showLocationDetailsFor) {
+                this.setState({ showLocationDetailsFor: destination });
+            }
         }
 
+        const timetableOpened = this.isShowTimetable() && prevProps.stop !== this.props.stop;
         if (this.state.showLocationDetailsFor &&
             (
+                timetableOpened ||
                 (prevProps.query.from === this.state.showLocationDetailsFor && !this.props.query.from) ||   // Hide from details if removed from
                 (prevProps.query.to === this.state.showLocationDetailsFor && !this.props.query.to) ||   // Hide to details if removed to
                 (!prevProps.directionsView && this.props.directionsView) || // Switched to directions view, so close location detail
@@ -1243,8 +1248,7 @@ class TKUITripPlanner extends React.Component<IProps, IState> {
         if (prevProps.trips === undefined && this.props.trips !== undefined) {
             this.showTimetableFor(undefined);
         }
-        if (!this.isShowTimetable(prevProps) && this.isShowTimetable() // Start displaying timetable
-            || (this.isShowTimetable() && prevProps.stop !== this.props.stop) // Already displaying timetable, but clicked other stop
+        if (timetableOpened
             || !prevState.showLocationDetailsFor && this.state.showLocationDetailsFor // Start displaying location details
             || prevProps.isSupportedFavourites && !this.props.isSupportedFavourites // Favourites became unsupported (e.g. on signout)
         ) {
